@@ -1,0 +1,11 @@
+# Core
+numpy
+pandas
+scikit-learn
+
+# Visualization
+matplotlib
+seaborn
+
+# Deep learning (GPU via CUDA if your environment supports it)
+tensorflow>=2.12

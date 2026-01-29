@@ -1,0 +1,26 @@
+{
+  "n_train_sentences": 15347,
+  "n_val_sentences": 3837,
+  "n_test_sentences": 4796,
+  "avg_train_len": 21.808561933928456,
+  "max_train_len": 70,
+  "tag_counts": {
+    "O": 283170,
+    "B-geo": 12026,
+    "B-gpe": 4948,
+    "B-per": 5386,
+    "B-org": 6577,
+    "I-per": 5420,
+    "I-org": 5543,
+    "I-geo": 2307,
+    "B-tim": 6610,
+    "B-eve": 80,
+    "I-eve": 69,
+    "I-tim": 2180,
+    "B-art": 143,
+    "I-art": 114,
+    "I-gpe": 55,
+    "B-nat": 58,
+    "I-nat": 10
+  }
+}

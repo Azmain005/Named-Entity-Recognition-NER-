@@ -1,0 +1,250 @@
+% Auto-generated report for NER model comparison project
+% Compile (from project root):
+%   pdflatex -interaction=nonstopmode -halt-on-error model_comparison_report.tex
+%   pdflatex -interaction=nonstopmode -halt-on-error model_comparison_report.tex
+
+\documentclass[11pt]{article}
+
+\usepackage[margin=1in]{geometry}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{longtable}
+\usepackage{float}
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage{xcolor}
+\usepackage[hidelinks]{hyperref}
+\usepackage{fancyvrb}
+
+\title{Named Entity Recognition (NER) Model Comparison Report}
+\author{Md. Azmain Adib}
+\date{January 30, 2026}
+
+\begin{document}
+\maketitle
+
+\section{Overview}
+This report summarizes a sequence labeling NER pipeline that trains and evaluates four recurrent architectures:
+\textbf{RNN}, \textbf{LSTM}, \textbf{GRU}, and \textbf{BiLSTM}. The implementation loads sentence-level token/tag sequences from CSV, builds vocabularies from the training split, pads sequences to a maximum length, trains models with early stopping and learning-rate scheduling, and evaluates token-level metrics excluding padding.
+
+\subsection{Reproducibility Artifacts}
+All results referenced here are loaded from the project's \texttt{outputs/} directory, including:
+\begin{itemize}
+  \item Summary metrics: \texttt{outputs/model\_comparison.csv}, \texttt{outputs/results.json}
+  \item Classification reports and confusion matrices: \texttt{outputs/reports/*\_classification\_report.(csv|txt)}, \texttt{outputs/reports/*\_confusion\_matrix*.png}
+  \item Plots: \texttt{outputs/plots/*.png}
+  \item Dataset EDA artifacts: \texttt{outputs/eda/*}
+  \item Tuning trials: \texttt{outputs/tuning/tuning\_*.csv}
+\end{itemize}
+
+\section{Dataset and Preprocessing}
+\subsection{Dataset splits}
+The training CSV is split into train/validation by sentence id (\texttt{Sentence \#}); the provided test CSV is held out for final evaluation.
+
+\begin{table}[H]
+\centering
+\caption{Dataset sizes and basic sentence statistics (from \texttt{outputs/eda/dataset\_stats.json}).}
+\begin{tabular}{lr}
+\toprule
+Statistic & Value \\
+\midrule
+Train sentences & 15,347 \\
+Validation sentences & 3,837 \\
+Test sentences & 4,796 \\
+Average train sentence length (tokens) & 21.8086 \\
+Max train sentence length (tokens) & 70 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Vocabulary and padding}
+Words are mapped to indices with special tokens \texttt{<PAD>} and \texttt{<UNK>}. Tags are mapped with an explicit \texttt{<PAD>} tag at index 0. Inputs use \texttt{mask\_zero=True} in the embedding layer, and evaluation masks padding based on input tokens (PAD id 0).
+
+\subsection{EDA plots}
+\begin{figure}[H]
+\centering
+\begin{subfigure}{0.49\linewidth}
+  \includegraphics[width=\linewidth]{outputs/eda/tag_distribution.png}
+  \caption{Tag distribution (token counts).}
+\end{subfigure}
+\begin{subfigure}{0.49\linewidth}
+  \includegraphics[width=\linewidth]{outputs/eda/sentence_length_distribution.png}
+  \caption{Sentence length distribution.}
+\end{subfigure}
+\caption{Exploratory data analysis plots saved by the pipeline.}
+\end{figure}
+
+\section{Models}
+Each model follows the same high-level pattern:
+\begin{enumerate}
+  \item \textbf{Embedding} (masked)
+  \item \textbf{Recurrent encoder} (RNN/LSTM/GRU/BiLSTM) with \texttt{return\_sequences=True}
+  \item \textbf{Dropout}
+  \item \textbf{TimeDistributed Dense} with softmax over tags
+\end{enumerate}
+
+\section{Training Setup}
+\subsection{Optimization and callbacks}
+Models are trained with Adam and sparse categorical cross-entropy by default. The training loop uses:
+\begin{itemize}
+  \item Early stopping on validation loss (patience = 3)
+  \item Model checkpointing (best validation loss)
+  \item ReduceLROnPlateau on validation loss
+  \item CSV logging per model
+\end{itemize}
+
+\subsection{Hyperparameter search}
+A small grid search selects the best hyperparameters per model based on minimum validation loss. The best (lowest) validation losses from the saved tuning CSVs are:
+\begin{table}[H]
+\centering
+\caption{Best hyperparameters from grid search (min validation loss).}
+\begin{tabular}{lrrrrr}
+\toprule
+Model & Embedding dim & Hidden units & Learning rate & Batch size & Best val loss \\
+\midrule
+RNN   & 50  & 64 & 0.0010 & 32 & 0.1676818 \\
+LSTM  & 100 & 64 & 0.0010 & 32 & 0.1768990 \\
+GRU   & 100 & 64 & 0.0005 & 32 & 0.1676178 \\
+BiLSTM& 100 & 64 & 0.0010 & 32 & 0.1540855 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Results}
+All metrics below are \textbf{token-level} and exclude padding tokens.
+
+\subsection{Overall comparison}
+\begin{table}[H]
+\centering
+\caption{Overall model comparison (from \texttt{outputs/model\_comparison.csv}).}
+\begin{tabular}{lrrr}
+\toprule
+Model & Accuracy & F1 (Macro) & F1 (Weighted) \\
+\midrule
+RNN    & 0.949078 & 0.471636 & 0.947373 \\
+BiLSTM & 0.955898 & 0.471037 & 0.954286 \\
+LSTM   & 0.950450 & 0.465153 & 0.947601 \\
+GRU    & 0.951964 & 0.460418 & 0.949003 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.9\linewidth]{outputs/plots/model_comparison.png}
+\caption{Bar chart comparison across Accuracy, Macro F1, and Weighted F1.}
+\end{figure}
+
+\subsection{Training curves}
+\begin{figure}[H]
+\centering
+\begin{subfigure}{0.49\linewidth}
+  \includegraphics[width=\linewidth]{outputs/plots/rnn_training_history.png}
+  \caption{RNN training history.}
+\end{subfigure}
+\begin{subfigure}{0.49\linewidth}
+  \includegraphics[width=\linewidth]{outputs/plots/lstm_training_history.png}
+  \caption{LSTM training history.}
+\end{subfigure}
+\\[4pt]
+\begin{subfigure}{0.49\linewidth}
+  \includegraphics[width=\linewidth]{outputs/plots/gru_training_history.png}
+  \caption{GRU training history.}
+\end{subfigure}
+\begin{subfigure}{0.49\linewidth}
+  \includegraphics[width=\linewidth]{outputs/plots/bilstm_training_history.png}
+  \caption{BiLSTM training history.}
+\end{subfigure}
+\caption{Training/validation loss and accuracy curves.}
+\end{figure}
+
+\subsection{Per-tag F1}
+\begin{figure}[H]
+\centering
+\begin{subfigure}{0.49\linewidth}
+  \includegraphics[width=\linewidth]{outputs/plots/rnn_per_tag_f1.png}
+  \caption{RNN per-tag F1.}
+\end{subfigure}
+\begin{subfigure}{0.49\linewidth}
+  \includegraphics[width=\linewidth]{outputs/plots/lstm_per_tag_f1.png}
+  \caption{LSTM per-tag F1.}
+\end{subfigure}
+\\[4pt]
+\begin{subfigure}{0.49\linewidth}
+  \includegraphics[width=\linewidth]{outputs/plots/gru_per_tag_f1.png}
+  \caption{GRU per-tag F1.}
+\end{subfigure}
+\begin{subfigure}{0.49\linewidth}
+  \includegraphics[width=\linewidth]{outputs/plots/bilstm_per_tag_f1.png}
+  \caption{BiLSTM per-tag F1.}
+\end{subfigure}
+\caption{Per-tag F1 scores derived from the saved classification reports.}
+\end{figure}
+
+\subsection{Confusion matrices}
+\begin{figure}[H]
+\centering
+\begin{subfigure}{0.49\linewidth}
+  \includegraphics[width=\linewidth]{outputs/reports/rnn_confusion_matrix.png}
+  \caption{RNN confusion matrix (all tags, no PAD).}
+\end{subfigure}
+\begin{subfigure}{0.49\linewidth}
+  \includegraphics[width=\linewidth]{outputs/reports/lstm_confusion_matrix.png}
+  \caption{LSTM confusion matrix (all tags, no PAD).}
+\end{subfigure}
+\\[4pt]
+\begin{subfigure}{0.49\linewidth}
+  \includegraphics[width=\linewidth]{outputs/reports/gru_confusion_matrix.png}
+  \caption{GRU confusion matrix (all tags, no PAD).}
+\end{subfigure}
+\begin{subfigure}{0.49\linewidth}
+  \includegraphics[width=\linewidth]{outputs/reports/bilstm_confusion_matrix.png}
+  \caption{BiLSTM confusion matrix (all tags, no PAD).}
+\end{subfigure}
+\caption{Row-normalized confusion matrices produced by the evaluation pipeline.}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\begin{subfigure}{0.49\linewidth}
+  \includegraphics[width=\linewidth]{outputs/reports/rnn_confusion_matrix_entities.png}
+  \caption{RNN entities-only confusion matrix.}
+\end{subfigure}
+\begin{subfigure}{0.49\linewidth}
+  \includegraphics[width=\linewidth]{outputs/reports/lstm_confusion_matrix_entities.png}
+  \caption{LSTM entities-only confusion matrix.}
+\end{subfigure}
+\\[4pt]
+\begin{subfigure}{0.49\linewidth}
+  \includegraphics[width=\linewidth]{outputs/reports/gru_confusion_matrix_entities.png}
+  \caption{GRU entities-only confusion matrix.}
+\end{subfigure}
+\begin{subfigure}{0.49\linewidth}
+  \includegraphics[width=\linewidth]{outputs/reports/bilstm_confusion_matrix_entities.png}
+  \caption{BiLSTM entities-only confusion matrix.}
+\end{subfigure}
+\caption{Confusion matrices excluding the non-entity tag \texttt{O} (when present).}
+\end{figure}
+
+\section{Appendix: Full Classification Reports}
+To include \emph{all} per-tag precision/recall/F1/support values without manually rewriting large tables, the saved text reports are embedded verbatim below.
+
+\subsection{RNN (token-level)}
+\VerbatimInput{outputs/reports/rnn_classification_report.txt}
+
+\subsection{LSTM (token-level)}
+\VerbatimInput{outputs/reports/lstm_classification_report.txt}
+
+\subsection{GRU (token-level)}
+\VerbatimInput{outputs/reports/gru_classification_report.txt}
+
+\subsection{BiLSTM (token-level)}
+\VerbatimInput{outputs/reports/bilstm_classification_report.txt}
+
+\section{Appendix: Example Annotated Sentences}
+\VerbatimInput{outputs/eda/annotated_examples.txt}
+
+\section{Appendix: Resolved Configuration}
+\VerbatimInput{outputs/config_resolved.json}
+
+\end{document}
